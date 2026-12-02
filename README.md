@@ -1,12 +1,26 @@
 # laravel-rust-port
 
-A Claude Code skill for porting Laravel PHP apps to [Laravel for Rust](https://github.com/laravel/rust).
+A skill for porting Laravel PHP apps to [Laravel for Rust](https://github.com/laravel/rust) with Claude Code, Codex, or Cursor.
 
 It doesn't transliterate PHP into Rust. It keeps the app's behaviour and data (routes, status codes, JSON shapes, validation messages, schema, existing tokens) and lets the code take the Rust framework's shape: extractors instead of controllers, typed `Inject<T>` instead of autowiring, `#[model]` structs, typed config, `Result` instead of exceptions.
 
 ## Install
 
-In Claude Code:
+### Codex and Cursor
+
+From the Laravel project's Git repository, run this once with the GitHub CLI. Both agents read the installed skill from `.agents/skills/port-laravel-to-rust/`.
+
+```sh
+gh skill install AlfonsoCampodonico/laravel-rust-port port-laravel-to-rust --agent codex --scope project
+```
+
+For a manual install, copy the entire `skills/port-laravel-to-rust` folder into the project's `.agents/skills/`, or into `~/.agents/skills/` for all local projects.
+
+Start a new chat in the Laravel project. Use `$port-laravel-to-rust` in Codex or `/port-laravel-to-rust` in Cursor, followed by a request such as “inventory this app and draft a port plan.”
+
+### Claude Code
+
+Run these commands in Claude Code.
 
 ```
 /plugin marketplace add AlfonsoCampodonico/laravel-rust-port
