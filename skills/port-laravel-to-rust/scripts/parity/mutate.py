@@ -2,9 +2,10 @@
 """Mutation check: prove the ported tests can fail.
 
 Usage: python3 -I mutate.py <mutants.json> -- <test command...>
-  e.g. python3 -I mutate.py mutants.json -- cargo test --quiet
+  e.g. python3 -I mutate.py mutants.json -- go test ./tests/... -count=1
+       python3 -I mutate.py mutants.json -- cargo test --quiet
 
-mutants.json: [{"file": "src/http/handlers/posts.rs", "old": "exact text", "new": "replacement",
+mutants.json: [{"file": "handlers/posts/posts.go", "old": "exact text", "new": "replacement",
                 "label": "policy allows all"}, ...]
 Each mutant replaces the first occurrence of `old`, runs the command from the current
 directory, then restores the file (always, even on Ctrl-C).
@@ -26,7 +27,7 @@ if "--" not in sys.argv or sys.argv.index("--") != 2:
 mutants = json.load(open(sys.argv[1]))
 command = sys.argv[3:]
 
-# Other test runners' failure lines.
+# Go: "--- FAIL: TestX", "[build failed]", "[setup failed]".
 # Rust: "test tests::x ... FAILED", "error[E0", "could not compile".
 FAIL_RE = re.compile(r"--- FAIL: (\S+)|^test (\S+) \.\.\. FAILED", re.M)
 BUILD_RE = re.compile(r"\[build failed\]|\[setup failed\]|could not compile|^error\[E\d+\]", re.M)

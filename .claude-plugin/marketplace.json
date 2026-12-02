@@ -1,15 +1,24 @@
 {
-  "name": "laravel-rust-port",
-  "owner": { "name": "Alfonso Campodonico" },
-  "metadata": { "description": "Skill for porting Laravel PHP apps to Laravel for Rust" },
+  "name": "laravel-port-skills",
+  "owner": {
+    "name": "Alfonso Campodonico"
+  },
+  "metadata": {
+    "description": "Skills for porting apps between Laravel PHP, Laravel for Go and Laravel for Rust"
+  },
   "plugins": [
     {
-      "name": "laravel-rust-port",
+      "name": "laravel-port-skills",
       "source": "./",
-      "description": "Port Laravel PHP apps to Laravel for Rust: inventory, port plan, idiomatic re-expression, and proof of behaviour parity.",
-      "version": "0.1.0",
+      "description": "Port apps between Laravel PHP, Laravel for Go and Laravel for Rust: inventory, port plan, idiomatic re-expression, and proof of behaviour parity.",
+      "version": "0.2.0",
       "category": "development",
-      "tags": ["laravel", "rust", "migration"]
+      "tags": [
+        "laravel",
+        "rust",
+        "go",
+        "migration"
+      ]
     }
   ]
 }

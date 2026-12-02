@@ -4,7 +4,8 @@
 Usage: python3 -I compare.py <source.json> <port.json> [--mask REGEX=REPLACEMENT ...]
 
 Each file is a JSON list of {"req", "status", "body", optional "content_type"} as written by
-the replay scripts (replay.php, replay_test.rs).
+the replay scripts (replay.php, replay_test.go, replay_test.rs). Works for any pair: PHP vs Go,
+PHP vs Rust, Go vs Rust.
 
 Byte-level comparison is the default, because API clients see bytes. Each difference is labelled:
   STATUS      status codes differ

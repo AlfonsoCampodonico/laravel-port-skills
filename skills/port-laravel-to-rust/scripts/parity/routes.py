@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""Route lists from `route:list --json` in Laravel PHP or Laravel for Rust.
+"""Route lists from `route:list --json` in Laravel PHP, Laravel for Go or Laravel for Rust.
 
   python3 -I routes.py table <routes.json|->      Markdown table
   python3 -I routes.py diff <source.json> <port.json> [--ignore REGEX ...]
       --ignore drops URIs matching REGEX on both sides (package or framework routes
       such as '^/(_ignition|sanctum|up$|_workflow)').
       Compares (methods, uri) pairs, then each pair's middleware by short name
-      (last path segment, case and underscores ignored, so `StartSession`
+      (last path segment, case and underscores ignored, so `go.laravel.com/middleware.StartSession`
       and `laravel::session::start_session` both compare as `startsession`). Middleware names
       differ between frameworks; read the diff, don't expect zero.
       Exit 1 when routes are missing on either side.
 
-Rust emits [{"methods": [...], "uri", "name", "handler", "middleware": [...]}].
+Go and Rust emit [{"methods": [...], "uri", "name", "handler", "middleware": [...]}].
 PHP emits [{"method": "GET|HEAD", "uri" (no leading slash), "name", "action", "middleware"}],
 often after deprecation noise on stdout; anything before the first `[` is skipped.
 URIs are compared with a leading slash. PHP middleware like `Authenticate:api` compares as `Authenticate`.
-Rust always lists `/_workflow/resume`. PHP lists package routes.
+Go lists `/up`; Rust doesn't. Rust always lists `/_workflow/resume`. PHP lists package routes.
 """
 import json
 import re
@@ -32,7 +32,7 @@ def methods(r):
     m = r.get("methods") or r.get("method") or []
     m = m if isinstance(m, list) else str(m).split("|")
     if not m:
-        return "ANY"  # an empty method list means any method
+        return "ANY"  # Go lists catch-all routes with an empty method list
     return "|".join(x for x in m if x != "HEAD") or "HEAD"
 
 
@@ -44,7 +44,7 @@ def short(name):
 
 
 def uri(r):
-    # normalise catch-alls written as {name...} to {name}.
+    # Go writes catch-alls as {name...}, Rust and PHP as {name}.
     return "/" + re.sub(r"\{(\w+)\.\.\.\}", r"{\1}", str(r.get("uri", "")).lstrip("/"))
 
 
@@ -82,7 +82,7 @@ for k in extra:
 for k in sorted(set(src) & set(dst)):
     a = sorted(short(m) for m in src[k].get("middleware") or [])
     b = sorted(short(m) for m in dst[k].get("middleware") or [])
-    # ResolveUser (PHP) and resolve_user (Rust) are the same name.
+    # ResolveUser (Go/PHP) and resolve_user (Rust) are the same name.
     if sorted(x.replace("_", "").lower() for x in a) != sorted(x.replace("_", "").lower() for x in b):
         print(f"MIDDLEWARE {k[0]} {k[1]}: source {a} port {b}")
     if (src[k].get("name") or "") != (dst[k].get("name") or ""):

@@ -1,10 +1,19 @@
 {
-  "name": "laravel-rust-port",
-  "description": "Port Laravel PHP apps to Laravel for Rust: inventory, port plan, idiomatic re-expression, and proof of behaviour parity.",
-  "version": "0.1.0",
-  "author": { "name": "Alfonso Campodonico" },
-  "homepage": "https://github.com/AlfonsoCampodonico/laravel-rust-port",
-  "repository": "https://github.com/AlfonsoCampodonico/laravel-rust-port",
+  "name": "laravel-port-skills",
+  "description": "Port apps between Laravel PHP, Laravel for Go and Laravel for Rust: inventory, port plan, idiomatic re-expression, and proof of behaviour parity.",
+  "version": "0.2.0",
+  "author": {
+    "name": "Alfonso Campodonico"
+  },
+  "homepage": "https://github.com/AlfonsoCampodonico/laravel-port-skills",
+  "repository": "https://github.com/AlfonsoCampodonico/laravel-port-skills",
   "license": "MIT",
-  "keywords": ["laravel", "rust", "migration", "port", "skills"]
+  "keywords": [
+    "laravel",
+    "rust",
+    "go",
+    "migration",
+    "port",
+    "skills"
+  ]
 }

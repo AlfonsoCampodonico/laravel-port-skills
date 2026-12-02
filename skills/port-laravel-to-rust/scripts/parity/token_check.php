@@ -1,6 +1,6 @@
 <?php
 // Send one request with a token to the PHP app, in-process. Use it to prove a token the
-// Rust app issued is accepted by PHP (and so survives a rollback).
+// Go app issued is accepted by PHP (and so survives a rollback).
 // Usage: php -d display_errors=stderr token_check.php <php-app-dir> <token> [uri] [method]
 //   uri defaults to /api/user, method to GET. Prints "<status> <body>".
 // Env: PARITY_ENV and PARITY_AUTH_SCHEME, as for replay.php. Point the DB at a copy of the
