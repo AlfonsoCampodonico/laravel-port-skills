@@ -130,6 +130,13 @@ for d in app/*/; do
   n=$(basename "$d"); case " $known " in *" $n "*) ;; *) echo "- app/$n ($(find "$d" -name '*.php' | wc -l | tr -d ' ') files)";; esac
 done
 
+section "Custom guards and token formats (the biggest auth decision)"
+cg=$(grep -rnE "Auth::(extend|viaRequest|provider)\\(" app bootstrap 2>/dev/null)
+[ -n "$cg" ] && printf '%s\n' "$cg" | sed 's/^ *//; s/^/- /'
+tf=$(grep -rlE "Jwt|JWT|HasApiTokens|personal_access_tokens|Passport" app config 2>/dev/null | sort)
+[ -n "$tf" ] && { echo "Files that handle tokens (read them; port the format byte for byte):"; printf '%s\n' "$tf" | sed 's/^/- /'; }
+[ -z "$cg$tf" ] && echo "_none: session guard only_"
+
 section "Error rendering and messages (shape API error bodies)"
 eh=$(grep -nE "renderable|render\(|reportable|shouldRenderJsonWhen|->render\(" app/Exceptions/Handler.php bootstrap/app.php 2>/dev/null)
 [ -n "$eh" ] && printf '%s\n' "$eh" | sed 's/^ *//; s/^/- /' || echo "_no custom exception rendering found_"

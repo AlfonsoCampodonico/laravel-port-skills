@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""Diff php.json against rust.json from the two replays.
+"""Diff two replay outputs (source app vs ported app).
 
-Usage: python3 -I compare.py <parity-dir> [--mask REGEX=REPLACEMENT ...]
+Usage: python3 -I compare.py <source.json> <port.json> [--mask REGEX=REPLACEMENT ...]
+
+Each file is a JSON list of {"req", "status", "body", optional "content_type"} as written by
+the replay scripts (replay.php, replay_test.rs).
 
 Byte-level comparison is the default, because API clients see bytes. Each difference is labelled:
   STATUS      status codes differ
-  BYTES-ONLY  same decoded JSON, different bytes (escaping `\\/`, `\\uXXXX`, pretty-printing, key order)
+  TYPE        Content-Type differs (only checked when both files record it)
+  BYTES-ONLY  same decoded JSON, different bytes (escaping, key order, whitespace)
   BODY        different content
-Masks normalise volatile values on both sides before comparing (issued tokens, "now" timestamps),
-for example:
-  --mask '"token":"[^"]+"="token":"<token>"'
-  --mask '"(createdAt|updatedAt)":"2026-[0-9T:.\\-]+Z"="\\1":"<now>"'
+Masks normalise volatile values on both sides before comparing (issued tokens, "now"
+timestamps), e.g.  --mask '"token":"[^"]+"="token":"<token>"'
 Check what you masked separately (token cross-validation, a format regex), or it isn't checked.
 Exit code 1 when anything differs.
 """
@@ -19,11 +21,11 @@ import re
 import sys
 
 args = sys.argv[1:]
-if not args:
+if len(args) < 2:
     sys.exit(__doc__)
-directory = args[0]
+left_path, right_path = args[0], args[1]
 masks = []
-i = 1
+i = 2
 while i < len(args):
     if args[i] == "--mask" and i + 1 < len(args):
         pattern, _, replacement = args[i + 1].partition("=")
@@ -32,10 +34,10 @@ while i < len(args):
     else:
         sys.exit(f"unknown argument: {args[i]}")
 
-php = json.load(open(f"{directory}/php.json"))
-rust = json.load(open(f"{directory}/rust.json"))
-if len(php) != len(rust):
-    print(f"request count differs: php {len(php)} rust {len(rust)}")
+left = json.load(open(left_path))
+right = json.load(open(right_path))
+if len(left) != len(right):
+    print(f"request count differs: source {len(left)} port {len(right)}")
 
 
 def norm(body):
@@ -45,19 +47,28 @@ def norm(body):
 
 
 diffs = 0
-for index, (p, r) in enumerate(zip(php, rust)):
-    pb, rb = norm(p["body"]), norm(r["body"])
-    if p["status"] == r["status"] and pb == rb:
+for index, (a, b) in enumerate(zip(left, right)):
+    ab, bb = norm(a["body"]), norm(b["body"])
+    ta, tb = a.get("content_type"), b.get("content_type")
+    type_differs = ta is not None and tb is not None and ta != tb
+    if a["status"] == b["status"] and ab == bb and not type_differs:
         continue
     diffs += 1
     try:
-        same_json = json.loads(pb) == json.loads(rb)
+        same_json = json.loads(ab) == json.loads(bb)
     except ValueError:
         same_json = False
-    kind = "STATUS" if p["status"] != r["status"] else ("BYTES-ONLY" if same_json else "BODY")
-    print(f"#{index} {kind} {p['req']}: php {p['status']} rust {r['status']}")
-    print("   php :", pb[:600])
-    print("   rust:", rb[:600])
+    if a["status"] != b["status"]:
+        kind = "STATUS"
+    elif ab != bb:
+        kind = "BYTES-ONLY" if same_json else "BODY"
+    else:
+        kind = "TYPE"
+    print(f"#{index} {kind} {a['req']}: source {a['status']} port {b['status']}")
+    if type_differs:
+        print(f"   content-type: source {ta!r} port {tb!r}")
+    print("   source:", ab[:600])
+    print("   port  :", bb[:600])
 
-print(f"{len(php)} requests, {diffs} differ")
+print(f"{len(left)} requests, {diffs} differ")
 sys.exit(1 if diffs else 0)

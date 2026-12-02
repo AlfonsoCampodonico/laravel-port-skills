@@ -1,11 +1,13 @@
 //! Template: copy to `tests/parity.rs` in the Rust app. Replays `PARITY_DIR/requests.json`
 //! in-process and writes `PARITY_DIR/rust.json` for `compare.py`. Skipped unless PARITY_DIR is set.
 //!
-//!   cp fixture.sqlite rust.sqlite
 //!   PARITY_DIR=$PWD/parity PARITY_APP_KEY=... cargo test --test parity -- --nocapture
 //!
-//! Adjust `parity_app` to the app's env (driver names, extra keys). It deliberately does NOT use
-//! `refresh_database`: both sides must read copies of the same fixture database.
+//! Every run copies `PARITY_DIR/fixture.sqlite` to `rust.sqlite` first, so POST/DELETE requests
+//! replay against the same starting data each time (set PARITY_FIXTURE to use another file).
+//! App-specific env goes in PARITY_RUST_ENV ("K=V,K=V"); it overrides the defaults below.
+//! No edits to this file should be needed. It deliberately does NOT use `refresh_database`:
+//! every side must read a copy of the same fixture database. Redirects are not followed.
 //! Check the installed docs (testing.md) if any call below has moved.
 
 use laravel::Application;
@@ -18,18 +20,30 @@ fn parity_dir() -> String {
 
 fn parity_app() -> Application {
     let dir = parity_dir();
-    app::configure()
-        .for_testing(env!("CARGO_MANIFEST_DIR"))
-        .with_envs([
-            ("APP_ENV", "testing".to_owned()),
-            ("APP_DEBUG", "false".to_owned()),
-            ("APP_KEY", std::env::var("PARITY_APP_KEY").unwrap_or_default()),
-            ("DB_CONNECTION", "sqlite".to_owned()),
-            ("DATABASE_URL", format!("sqlite://{dir}/rust.sqlite")),
-            ("CACHE_STORE", "memory".to_owned()),
-            ("SESSION_DRIVER", "memory".to_owned()),
-        ])
-        .create()
+    let database = format!("{dir}/rust.sqlite");
+    if std::env::var("PARITY_DIR").is_ok() {
+        let fixture = std::env::var("PARITY_FIXTURE").unwrap_or_else(|_| format!("{dir}/fixture.sqlite"));
+        for suffix in ["", "-wal", "-shm", "-journal"] {
+            let _ = std::fs::remove_file(format!("{database}{suffix}"));
+        }
+        std::fs::copy(&fixture, &database).unwrap_or_else(|e| panic!("fixture {fixture}: {e}"));
+    }
+    let mut env: Vec<(String, String)> = vec![
+        ("APP_ENV".into(), "testing".into()),
+        ("APP_DEBUG".into(), "false".into()),
+        ("APP_KEY".into(), std::env::var("PARITY_APP_KEY").unwrap_or_default()),
+        ("DB_CONNECTION".into(), "sqlite".into()),
+        ("DATABASE_URL".into(), format!("sqlite://{database}")),
+        ("CACHE_STORE".into(), "memory".into()),
+        ("SESSION_DRIVER".into(), "memory".into()),
+        ("QUEUE_CONNECTION".into(), "sync".into()),
+    ];
+    for pair in std::env::var("PARITY_RUST_ENV").unwrap_or_default().split(',') {
+        if let Some((key, value)) = pair.split_once('=') {
+            env.push((key.trim().into(), value.into()));
+        }
+    }
+    app::configure().for_testing(env!("CARGO_MANIFEST_DIR")).with_envs(env).create()
 }
 
 #[laravel::test(app = parity_app)]
@@ -65,22 +79,29 @@ async fn replay_requests(app: Application) {
             other => panic!("unsupported method {other}"),
         };
         pending = pending.header("accept", "application/json");
-        let who = request.get("as").map(|v| v.as_str().map(str::to_owned).unwrap_or_else(|| v.to_string()));
+        // "as" may be missing, null, a string or a number.
+        let who = match request.get("as") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(s)) => Some(s.clone()),
+            Some(other) => Some(other.to_string()),
+        };
         if let Some(key) = &who {
-            pending = pending.header("authorization", format!("{scheme} {}", tokens[key].as_str().unwrap()));
+            let token = tokens[key].as_str().unwrap_or_else(|| panic!("no token for {key}"));
+            pending = pending.header("authorization", format!("{scheme} {token}"));
         }
         if let Some(headers) = request.get("h").and_then(Value::as_object) {
             for (name, value) in headers {
                 pending = pending.header(&name.to_lowercase(), substitute(value.as_str().unwrap()));
             }
         }
-        if let Some(body) = request.get("b") {
+        if let Some(body) = request.get("b").filter(|b| !b.is_null()) {
             pending = pending.json(serde_json::from_str::<Value>(&substitute(&body.to_string())).unwrap());
         }
         let response = pending.await;
         out.push(json!({
             "req": format!("{method} {}{}", request["u"].as_str().unwrap(), who.map(|w| format!(" as {w}")).unwrap_or_default()),
             "status": response.status().as_u16(),
+            "content_type": response.header("content-type").unwrap_or_default(),
             "body": response.text(),
         }));
     }

@@ -156,8 +156,10 @@ Then do the Inertia v3 bump above.
 **API-only apps.** Remove the whole frontend: `resources/` (keep `views/` only if
 mail templates need it), `package.json`, Vite and `tsconfig`, the Inertia middleware,
 web routes, and the session guard if nothing uses sessions. Keep `public/favicon.ico`.
-Register the API routes with the same prefix (`/api`) and middleware group. Check the skeleton's shared Inertia props too: it shares keys
-(such as `status`) that can collide with the PHP app's page props.
+Register the API routes with the same prefix (`/api`) and middleware group.
+
+Check the skeleton's shared Inertia props too: it shares keys (such as `status`) that
+can collide with the PHP app's page props.
 
 Pick the database feature in `Cargo.toml` (`database-postgres`, `database-mysql`,
 `database-sqlite`) to match the PHP app, and update the connection in
@@ -220,7 +222,9 @@ Each step should compile (`cargo build`) before the next one starts.
 
 - `cargo build` and `cargo test` green; `cargo clippy` clean.
 - **Route parity**: `laravel route:list --json` in the Rust app against
-  `php artisan route:list --json` (same methods, URIs, middleware). Expect noise on both
+  `php -d display_errors=stderr artisan route:list --json`, diffed with
+  `python3 -I scripts/parity/routes.py diff php-routes.json rust-routes.json --ignore '^/(_ignition|sanctum|_workflow)'`
+  (reads both formats; compares methods, URIs and middleware short names). Expect noise on both
   sides: the PHP list has package routes (Inertia devtools, `storage/{path}`, `/mcp`),
   and the Rust list always has `/_workflow/resume` but doesn't list the `/up` health
   check (test `/up` with a request instead).
@@ -231,28 +235,36 @@ Each step should compile (`cargo build`) before the next one starts.
 - **Behaviour parity**: every PHP feature test has a Rust counterpart with the same
   assertions. When the app has few tests, write characterisation tests against the PHP
   app first, then port them.
-- **Prove the tests can fail.** Break one ported behaviour on purpose (invert a
-  condition, change a returned value) and check that exactly the dependent tests go
-  red, then revert. Run these with `cargo test --no-fail-fast`: plain `cargo test`
-  stops at the first failing test binary and under-reports. A ported test that can't fail proves nothing.
+- **Prove the tests can fail.** `python3 -I scripts/parity/mutate.py mutants.json -- cargo test --no-fail-fast --quiet`
+  applies each mutant (`file`, `old`, `new`, `label`: invert a condition, drop a filter,
+  loosen a policy), runs the tests and restores the file. Every mutant should be
+  `KILLED`; `NO-BUILD` is not a survivor, rewrite it. Keep `--no-fail-fast`: plain
+  `cargo test` stops at the first failing test binary and under-reports. A ported test
+  that can't fail proves nothing.
 - **Side-by-side replay**: required for any app with API clients; it's the only check
   that catches byte-level JSON differences. The skill ships a harness in
   `scripts/parity/`, in-process on both sides, so it needs no servers or ports:
-  1. Build a fixture database (seed it, or copy production data), then make two copies.
+  1. Build `fixture.sqlite` in a parity dir (seed it, or copy production data). Copy it
+     to `php.sqlite` before each PHP run; the Rust template copies it to `rust.sqlite`
+     itself on every run.
   2. Write `requests.json`: every endpoint, including the error paths (validation, 401,
-     403, 404, unknown route) and both signed-in and anonymous calls.
+     403, 404, 405, unknown route), signed-in and anonymous calls, and Unicode and HTML
+     in inputs.
   3. Run `php -d display_errors=stderr scripts/parity/replay.php <php-app> requests.json tokens.json > php.json`.
      Set `PARITY_ENV` to point the PHP app at its copy of the database, and
      `PARITY_AUTH_SCHEME` for the token prefix.
-  4. Copy `scripts/parity/replay_test.rs` to the app's `tests/parity.rs`, adjust its env,
-     and run it with `PARITY_DIR` set. It writes `rust.json`.
-  5. Run `python3 -I scripts/parity/compare.py <dir> --mask ...` and fix every
-     `STATUS`/`BODY`/`BYTES-ONLY` line until it reports 0.
+  4. Copy `scripts/parity/replay_test.rs` to the app's `tests/parity.rs` unchanged and
+     run `PARITY_DIR=... PARITY_APP_KEY=... PARITY_RUST_ENV="K=V,..." cargo test --test parity`.
+     It writes `rust.json`.
+  5. Run `python3 -I scripts/parity/compare.py php.json rust.json --mask ...` and fix every
+     `STATUS`/`TYPE`/`BODY`/`BYTES-ONLY` line until it reports 0.
 
   Mask only truly volatile values (issued tokens, "now" timestamps), and check those
   separately. For token auth, issue tokens with PHP and use them on both sides: that
   proves existing sessions survive the cutover. Also check that a Rust-issued token
-  passes PHP's validator, for a period when both apps run.
+  passes PHP, for a period when both apps run:
+  `php -d display_errors=stderr scripts/parity/token_check.php <php-app> <rust-token> /api/user`
+  should print `200`.
 
 Report what passed, what didn't, and every gap still open. Don't call a slice done
 because it compiles.
@@ -373,5 +385,6 @@ Verified against the framework docs. Details and the full list are in the concep
   Items marked "NOT FOUND" were checked against the docs and source; items marked
   "source only" exist but are undocumented, so read the source before using them.
 - `scripts/inventory.sh`: the inventory in step 1.
-- `scripts/parity/`: the in-process side-by-side replay (`replay.php`,
-  `replay_test.rs` template, `compare.py`); see step 5.
+- `scripts/parity/`, used in step 5: the in-process side-by-side replay (`replay.php`,
+  `replay_test.rs` template, `compare.py`), `routes.py` (route diff), `mutate.py`
+  (mutation check) and `token_check.php` (does PHP accept a Rust-issued token).
